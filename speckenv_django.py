@@ -95,10 +95,14 @@ INTERESTING_CACHE_BACKENDS = {
 }
 
 
-def django_cache_url(s, /):
+def django_cache_url(s, /, *, tolerate_outages=False):
     url = parse.urlparse(s)
     qs = dict(parse.parse_qsl(url.query))
-    return INTERESTING_CACHE_BACKENDS[url.scheme](url, qs)
+    config = INTERESTING_CACHE_BACKENDS[url.scheme](url, qs)
+    # The other backends don't have connection errors
+    if tolerate_outages and url.scheme in {"redis", "hiredis"}:
+        config["BACKEND"] = "speckenv_django_cache.RedisCache"
+    return config
 
 
 INTERESTING_MAIL_BACKENDS = {

@@ -10,7 +10,7 @@ import tempfile
 from importlib.util import find_spec
 from pathlib import Path
 from types import ModuleType
-from unittest import TestCase, skipUnless
+from unittest import TestCase, mock, skipUnless
 
 from speckenv_django import (
     django_cache_url,
@@ -57,6 +57,11 @@ def setUpModule():
         settings.CACHES["redis"] = django_cache_url(
             "redis://user:pass@10.0.0.1:6379,10.0.0.2:6380/2"
             "?key_prefix=example&socket_timeout=2&health_check_interval=30"
+        )
+        # Nothing listens on port 1
+        settings.CACHES["tolerant"] = django_cache_url(
+            "redis://127.0.0.1:1/?socket_connect_timeout=1",
+            tolerate_outages=True,
         )
 
     if VERSION >= (6, 1):
@@ -160,6 +165,75 @@ class CacheTest(TestCase):
             self.assertEqual(connection.password, "pass")
             self.assertEqual(connection.socket_timeout, 2)
             self.assertEqual(connection.health_check_interval, 30)
+
+    @skipUnless(VERSION >= (4, 0), "RedisCache requires Django 4.0")
+    @skipUnless(HAS_REDIS, "redis isn't installed")
+    def test_redis_tolerate_outages(self):
+        from django.core.cache import caches
+        from redis.exceptions import AuthenticationError, ConnectionError
+
+        import speckenv_django_cache
+
+        # Shared by the whole process, don't leak into other tests
+        self.addCleanup(speckenv_django_cache._down_until.clear)
+        # Only the module's clock, redis-py's timeouts keep the real one
+        patcher = mock.patch.object(speckenv_django_cache, "time")
+        clock = patcher.start()
+        self.addCleanup(patcher.stop)
+        clock.monotonic.return_value = 1000.0
+
+        cache = caches["tolerant"]
+        self.assertIsInstance(cache, speckenv_django_cache.RedisCache)
+        with self.assertLogs("speckenv_django_cache", "WARNING"):
+            self.assertEqual(cache.get("key", "default"), "default")
+        # Within RETRY_AFTER, without trying (and logging) again
+        with self.assertNoLogs("speckenv_django_cache"):
+            self.assertIsNone(cache.get("key"))
+            self.assertEqual(cache.get_many(["a", "b"]), {})
+            self.assertFalse(cache.has_key("key"))
+            self.assertFalse(cache.add("key", 1))
+            self.assertIsNone(cache.set("key", 1))
+            self.assertEqual(cache.set_many({"a": 1, "b": 2}), ["a", "b"])
+            self.assertFalse(cache.touch("key"))
+            self.assertEqual(cache.get_or_set("key", 42), 42)
+        for method, args in [
+            (cache.delete, ["key"]),
+            (cache.delete_many, [["a", "b"]]),
+            (cache.incr, ["key"]),
+        ]:
+            with (
+                self.subTest(method=method.__name__),
+                self.assertRaises(ConnectionError),
+            ):
+                method(*args)
+
+        # Shared with the other threads' instances, not with other servers
+        with self.assertNoLogs("speckenv_django_cache"):
+            self.assertIsNone(caches.create_connection("tolerant").get("key"))
+        other = speckenv_django_cache.RedisCache(
+            "redis://127.0.0.1:2", {"OPTIONS": {"socket_connect_timeout": 1}}
+        )
+        with self.assertLogs("speckenv_django_cache", "WARNING"):
+            self.assertIsNone(other.get("key"))
+
+        # Not tried again until RETRY_AFTER has passed
+        retry_at = 1000.0 + speckenv_django_cache.RETRY_AFTER
+        clock.monotonic.return_value = retry_at - 0.1
+        with self.assertNoLogs("speckenv_django_cache"):
+            self.assertIsNone(cache.get("key"))
+        clock.monotonic.return_value = retry_at
+        with self.assertLogs("speckenv_django_cache", "WARNING"):
+            self.assertFalse(cache.add("key", 1))
+
+        # A wrong password isn't an outage
+        clock.monotonic.return_value = retry_at + speckenv_django_cache.RETRY_AFTER
+        with (
+            mock.patch.object(
+                cache._cache, "get", side_effect=AuthenticationError("Wrong")
+            ),
+            self.assertRaises(AuthenticationError),
+        ):
+            cache.get("key")
 
 
 @skipUnless(django, "Django isn't installed")

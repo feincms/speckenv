@@ -33,6 +33,7 @@ urls.Homepage = "https://github.com/feincms/speckenv/"
 build.include = [
   "speckenv.py",
   "speckenv_django.py",
+  "speckenv_django_cache.py",
   "speckenv_django_patch.py",
 ]
 

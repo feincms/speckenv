@@ -121,3 +121,19 @@ class DjangoCacheURLTest(TestCase):
     def test_parse_unknown(self):
         with self.assertRaises(KeyError):
             django_cache_url("unknown://")
+
+    def test_parse_tolerate_outages(self):
+        url = "redis://localhost:6379/1/?key_prefix=example_com"
+        self.assertEqual(
+            django_cache_url(url, tolerate_outages=True),
+            {
+                "BACKEND": "speckenv_django_cache.RedisCache",
+                "LOCATION": "redis://localhost:6379",
+                "KEY_PREFIX": "example_com",
+                "OPTIONS": {"db": "1"},
+            },
+        )
+        self.assertEqual(
+            django_cache_url("locmem://", tolerate_outages=True)["BACKEND"],
+            "django.core.cache.backends.locmem.LocMemCache",
+        )

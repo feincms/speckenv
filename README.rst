@@ -126,6 +126,27 @@ possible. Setting timeouts is a good idea, without them a request may hang for
 a long time if the Redis server goes away without closing the connection:
 ``?socket_connect_timeout=2&socket_timeout=2&health_check_interval=30``.
 
+With ``tolerate_outages=True`` (requires redis-py 4.1+), an unreachable Redis
+server behaves like an empty cache instead of raising. Other URLs are
+unaffected. Only operations whose loss causes nothing worse than a later
+cache miss are tolerated:
+
+- Reads return the default: ``get()``, ``get_many()``, ``has_key()``.
+- Writes don't store anything: ``set()``, ``set_many()``, ``add()``,
+  ``touch()``.
+- Invalidations and counters still raise: ``delete()``, ``delete_many()``,
+  ``incr()``, ``decr()``, ``clear()``. A lost deletion would leave a stale
+  entry once the server is back, a lost increment a wrong counter. For the
+  same reason, delete outdated keys instead of overwriting them with
+  ``set()``.
+
+Only connection errors and timeouts count as an outage; a wrong password or
+missing permissions still raise. Each outage is logged as a warning (logger
+``speckenv_django_cache``), and for five seconds afterwards the server isn't
+tried again by any thread of the process, so a request doesn't wait for one
+connect timeout per cache access. ``tolerate_outages`` is an argument instead
+of part of the URL because the code using the cache has to be written for it.
+
 .. code-block:: python
 
     from speckenv import env
@@ -134,6 +155,13 @@ a long time if the Redis server goes away without closing the connection:
     # CACHE_URL=hiredis://localhost:6379/1/?key_prefix=example_com"
     CACHES = {"default": django_cache_url(env("CACHE_URL", default="locmem://"))}
     # NOTE! locmem:// may be a bad default, but that's up to you really.
+
+    # An unreachable Redis server behaves like an empty cache:
+    CACHES = {
+        "default": django_cache_url(
+            env("CACHE_URL", default="locmem://"), tolerate_outages=True
+        )
+    }
 
 
 ``django_database_url``
