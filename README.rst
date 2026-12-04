@@ -108,19 +108,17 @@ speckenv doesn't depend on Django, if you don't want to use Django or the
 ``speckenv_django`` module you're not paying anything besides a few KiB on the
 harddisk.
 
-The generated settings are tested against Django 3.2 up to Django's main
-branch. Redis caches require Django 4.0, ``STORAGES`` Django 4.2 and
-``MAILERS`` Django 6.1.
+The generated settings are tested against Django 5.2 up to Django's main
+branch. ``MAILERS`` require Django 6.1.
 
 
 ``django_cache_url``
 ~~~~~~~~~~~~~~~~~~~~
 
 Covers configuring a Redis, locmem or dummy cache backend with optional
-authentication credentials. The Redis configuration only supports Django 4 or
-better. ``redis://`` and ``hiredis://`` are equivalent since recent enough
-versions of redis-py automatically select the hiredis parser if it is
-available. Query string parameters other than ``key_prefix`` are passed on to
+authentication credentials. ``redis://`` and ``hiredis://`` are equivalent
+since recent enough versions of redis-py automatically select the hiredis
+parser if it is available. Query string parameters other than ``key_prefix`` are passed on to
 redis-py's connection pool; values are parsed using ``ast.literal_eval`` where
 possible. Setting timeouts is a good idea, without them a request may hang for
 a long time if the Redis server goes away without closing the connection:

@@ -9,6 +9,8 @@ Next version
   ``speckenv_django_cache.RedisCache`` backend which treats an unreachable
   server as an empty cache instead of raising, except for deletions and
   counters.
+- Stopped testing against Django 3.2, 4.0 and 4.2, which aren't supported
+  anymore; the generated settings are tested against Django 5.2 and newer.
 
 7.1 (2026-11-26)
 ~~~~~~~~~~~~~~~~

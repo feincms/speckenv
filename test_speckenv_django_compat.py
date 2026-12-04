@@ -27,7 +27,7 @@ except ImportError:  # pragma: no cover
     django = None
 
 VERSION = django.VERSION if django else (0,)
-HAS_POSTGRES = bool(find_spec("psycopg") or find_spec("psycopg2"))
+HAS_POSTGRES = bool(find_spec("psycopg"))
 HAS_REDIS = bool(find_spec("redis"))
 SETTINGS_MODULE = "speckenv_django_compat_settings"
 
@@ -52,17 +52,16 @@ def setUpModule():
     settings.CACHES = {
         "default": django_cache_url("locmem://speckenv"),
         "dummy": django_cache_url("dummy://"),
-    }
-    if VERSION >= (4, 0):
-        settings.CACHES["redis"] = django_cache_url(
+        "redis": django_cache_url(
             "redis://user:pass@10.0.0.1:6379,10.0.0.2:6380/2"
             "?key_prefix=example&socket_timeout=2&health_check_interval=30"
-        )
+        ),
         # Nothing listens on port 1
-        settings.CACHES["tolerant"] = django_cache_url(
+        "tolerant": django_cache_url(
             "redis://127.0.0.1:1/?socket_connect_timeout=1",
             tolerate_outages=True,
-        )
+        ),
+    }
 
     if VERSION >= (6, 1):
         # The EMAIL_* settings are deprecated
@@ -83,13 +82,12 @@ def setUpModule():
         ).items():
             setattr(settings, key, value)
 
-    if VERSION >= (4, 2):
-        settings.STORAGES = {
-            "default": django_storage_url("file:media/", base_dir=TMP_DIR),
-            "staticfiles": {
-                "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
-            },
-        }
+    settings.STORAGES = {
+        "default": django_storage_url("file:media/", base_dir=TMP_DIR),
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+        },
+    }
 
     sys.modules[SETTINGS_MODULE] = settings
     os.environ["DJANGO_SETTINGS_MODULE"] = SETTINGS_MODULE
@@ -144,7 +142,6 @@ class CacheTest(TestCase):
         cache.set("key", "value")
         self.assertIsNone(cache.get("key"))
 
-    @skipUnless(VERSION >= (4, 0), "RedisCache requires Django 4.0")
     @skipUnless(HAS_REDIS, "redis isn't installed")
     def test_redis(self):
         from django.core.cache import caches
@@ -166,7 +163,6 @@ class CacheTest(TestCase):
             self.assertEqual(connection.socket_timeout, 2)
             self.assertEqual(connection.health_check_interval, 30)
 
-    @skipUnless(VERSION >= (4, 0), "RedisCache requires Django 4.0")
     @skipUnless(HAS_REDIS, "redis isn't installed")
     def test_redis_tolerate_outages(self):
         from django.core.cache import caches
@@ -288,7 +284,6 @@ class MailerTest(TestCase):
 
 
 @skipUnless(django, "Django isn't installed")
-@skipUnless(VERSION >= (4, 2), "STORAGES requires Django 4.2")
 class StorageTest(TestCase):
     def test_file(self):
         from django.core.files.base import ContentFile
