@@ -5,6 +5,9 @@ Change log
 Next version
 ~~~~~~~~~~~~
 
+8.0 (2026-12-04)
+~~~~~~~~~~~~~~~~
+
 - Added ``django_cache_url(..., tolerate_outages=True)``: Redis caches use the
   ``speckenv_django_cache.RedisCache`` backend which treats an unreachable
   server as an empty cache instead of raising, except for deletions and
