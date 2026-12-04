@@ -8,6 +8,7 @@ import logging
 import time
 from functools import wraps
 
+import redis
 from django.core.cache.backends.redis import RedisCache as DjangoRedisCache
 from redis.exceptions import (
     AuthenticationError,
@@ -16,6 +17,19 @@ from redis.exceptions import (
     TimeoutError,
 )
 
+
+def _check_redis_version(version):
+    """An outage only counts once redis-py raises. A server which went away
+    without closing its connections makes redis-py before 8.0 block in the
+    socket read for many minutes, it had no default timeouts."""
+    if int(version.split(".")[0]) < 8:
+        raise ImportError(
+            f"speckenv_django_cache requires redis-py 8.0 or newer, found"
+            f" {version}. Install speckenv[redis]."
+        )
+
+
+_check_redis_version(redis.__version__)
 
 logger = logging.getLogger("speckenv_django_cache")
 

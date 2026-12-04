@@ -164,6 +164,15 @@ class CacheTest(TestCase):
             self.assertEqual(connection.health_check_interval, 30)
 
     @skipUnless(HAS_REDIS, "redis isn't installed")
+    def test_redis_version(self):
+        import speckenv_django_cache
+
+        speckenv_django_cache._check_redis_version("8.0.0")
+        speckenv_django_cache._check_redis_version("8.2.1b1")
+        with self.assertRaisesRegex(ImportError, "redis-py 8.0 or newer"):
+            speckenv_django_cache._check_redis_version("7.4.0")
+
+    @skipUnless(HAS_REDIS, "redis isn't installed")
     def test_redis_tolerate_outages(self):
         from django.core.cache import caches
         from redis.exceptions import AuthenticationError, ConnectionError

@@ -124,7 +124,8 @@ possible. Setting timeouts is a good idea, without them a request may hang for
 a long time if the Redis server goes away without closing the connection:
 ``?socket_connect_timeout=2&socket_timeout=2&health_check_interval=30``.
 
-With ``tolerate_outages=True`` (requires redis-py 4.1+), an unreachable Redis
+With ``tolerate_outages=True`` (requires redis-py 8.0+, ``pip install
+speckenv[redis]``), an unreachable Redis
 server behaves like an empty cache instead of raising. Other URLs are
 unaffected. Only operations whose loss causes nothing worse than a later
 cache miss are tolerated:
@@ -144,6 +145,13 @@ missing permissions still raise. Each outage is logged as a warning (logger
 tried again by any thread of the process, so a request doesn't wait for one
 connect timeout per cache access. ``tolerate_outages`` is an argument instead
 of part of the URL because the code using the cache has to be written for it.
+
+An outage is only noticed when redis-py raises. A server which goes away
+without closing its connections (e.g. with the node it ran on) only makes
+redis-py raise after a timeout: five seconds by default, which is why
+redis-py before 8.0, without default timeouts, isn't supported. Set shorter
+timeouts in the URL as shown above; they bound how long the first cache access
+of an outage waits before it counts as a miss.
 
 .. code-block:: python
 

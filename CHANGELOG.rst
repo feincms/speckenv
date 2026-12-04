@@ -5,6 +5,11 @@ Change log
 Next version
 ~~~~~~~~~~~~
 
+- ``tolerate_outages`` requires redis-py 8.0 or newer, available as the
+  ``speckenv[redis]`` extra. It relies on socket timeouts to notice a server
+  which went away without closing its connections, and redis-py before 8.0
+  has no default timeouts.
+
 8.0 (2026-12-04)
 ~~~~~~~~~~~~~~~~
 
